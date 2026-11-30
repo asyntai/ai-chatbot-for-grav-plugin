@@ -1,3 +1,9 @@
+# v1.2.0
+## 11/30/2026
+
+1. [](#new)
+    * Page sharing now includes every language of a multi-language site
+
 # v1.1.1
 ## 11/26/2026
 

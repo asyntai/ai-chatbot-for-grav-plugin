@@ -23,7 +23,7 @@ This plugin embeds the Asyntai chatbot on your Grav site and provides a simple a
 
 •	**Knows your website**: Customized just for you; it follows your instructions.
 
-•	**Reads your pages directly**: Optionally shares your published pages with the chatbot, so its answers stay up to date. Only pages any visitor can open are shared.
+•	**Reads your pages directly**: Optionally shares your published pages with the chatbot, so its answers stay up to date. Only pages any visitor can open are shared. On a multi-language site, every language is shared.
 
 •	**Works in all languages**: Automatically detects and answers in the visitor’s language.
 

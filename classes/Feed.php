@@ -8,7 +8,8 @@
  * WHAT IS SENT. Only pages an anonymous visitor can open: published,
  * routable pages with no access rules on them or on a parent, no redirect
  * and no "noindex". The text is the page's own rendered content, without
- * the theme's menus and footer.
+ * the theme's menus and footer. On a multi-language site each language is
+ * sent with its own address, the default language first.
  *
  * @package    Grav\Plugin\AsyntaiAiChatbot
  * @copyright  Asyntai
@@ -81,8 +82,39 @@ class Feed
         }
 
         $page = max(1, (int) (isset($query['page']) ? $query['page'] : 1));
-        $all = self::publicPages();
-        $slice = array_slice($all, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
+        $languages = self::languages();
+
+        if ($languages === array('')) {
+            $all = self::publicPages();
+            $total = count($all);
+            $pageCount = (int) ceil($total / self::PAGE_SIZE);
+            $slice = array_slice($all, ($page - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
+        } else {
+            // A multi-language site: each language is its own run of feed
+            // pages, so every feed page is rendered in one language only.
+            $counts = array();
+            $total = 0;
+
+            foreach ($languages as $code) {
+                $counts[$code] = min(count(self::publicPages($code)), max(0, self::MAX_PAGES - $total));
+                $total += $counts[$code];
+            }
+
+            $pageCount = 0;
+            $slice = array();
+
+            foreach ($counts as $code => $count) {
+                $runs = (int) ceil($count / self::PAGE_SIZE);
+
+                if ($page > $pageCount && $page <= $pageCount + $runs) {
+                    $list = array_slice(self::publicPages($code), 0, $count);
+                    $slice = array_slice($list, ($page - $pageCount - 1) * self::PAGE_SIZE, self::PAGE_SIZE);
+                }
+
+                $pageCount += $runs;
+            }
+        }
+
         $items = array();
 
         foreach ($slice as $item) {
@@ -96,8 +128,8 @@ class Feed
         return array(200, array(
             'ok'    => true,
             'page'  => $page,
-            'pages' => (int) ceil(count($all) / self::PAGE_SIZE),
-            'total' => count($all),
+            'pages' => $pageCount,
+            'total' => $total,
             'items' => $items,
         ));
     }
@@ -165,18 +197,171 @@ class Feed
     // -----------------------------------------------------------------
 
     /**
-     * Every page an anonymous visitor can open, in route order.
+     * The site's languages, default first, or array('') when the site has
+     * only one.
      *
      * @return array
      */
-    public static function publicPages()
+    public static function languages()
+    {
+        $language = Grav::instance()['language'];
+
+        if (!$language->enabled() || !$language->getLanguages()) {
+            return array('');
+        }
+
+        $codes = array_values(array_unique(array_map('strval', $language->getLanguages())));
+        $default = (string) $language->getDefault();
+
+        if ($default !== '' && in_array($default, $codes, true)) {
+            $codes = array_values(array_diff($codes, array($default)));
+            array_unshift($codes, $default);
+        }
+
+        return $codes;
+    }
+
+    /**
+     * True when the site stores its pages as flex objects.
+     *
+     * @return bool
+     */
+    private static function flexPages()
+    {
+        return (string) Grav::instance()['config']->get('system.pages.type', 'regular') === 'flex';
+    }
+
+    /**
+     * Make $code the active language, so page addresses and rendered text
+     * follow it. Regular pages are built again in that language. Flex pages
+     * are not: each one hands over its own translation (see publicPages).
+     *
+     * @param string $code Language code.
+     *
+     * @return void
+     */
+    private static function useLanguage($code)
+    {
+        static $active = null;
+        $grav = Grav::instance();
+        $language = $grav['language'];
+
+        if ($active === null) {
+            // The language Grav built this request's pages in.
+            $active = (string) $language->getLanguage();
+        }
+
+        if ($active === $code) {
+            return;
+        }
+
+        $language->setActive($code);
+        $pages = $grav['pages'];
+
+        if (!self::flexPages()) {
+            // Grav's own steps to build the pages in another language.
+            if (method_exists($language, 'resetFallbackPageExtensions')) {
+                $language->resetFallbackPageExtensions();
+            }
+
+            $pages->reset();
+        }
+
+        // Setting the base again empties Grav's cache of the language prefix
+        // in addresses.
+        $pages->base($pages->base());
+        $active = $code;
+    }
+
+    /**
+     * The flex page in language $code, or null when it has none.
+     *
+     * @param object $page    A flex page as stored, in no particular language.
+     * @param string $code    Language code.
+     * @param string $default The site's default language.
+     *
+     * @return object|null
+     */
+    private static function flexTranslation($page, $code, $default)
+    {
+        if (method_exists($page, 'hasTranslation') && $page->hasTranslation($code, false)) {
+            return $page->getTranslation($code, false);
+        }
+
+        // A file without a language code (default.md) is the default
+        // language's page.
+        if ($code === $default && method_exists($page, 'getLanguages') && $page->getLanguages(true) === array('')) {
+            return $page;
+        }
+
+        return null;
+    }
+
+    /**
+     * The pages to look through. Flex pages come from the flex index, where
+     * every page is listed once whatever its languages: Grav's page list for
+     * one language leaves out pages that exist only in another.
+     *
+     * @param bool $flex True for a multi-language pass over flex pages.
+     *
+     * @return iterable
+     */
+    private static function sourcePages($flex)
     {
         $grav = Grav::instance();
-        $pages = $grav['pages'];
+
+        if ($flex && isset($grav['flex'])) {
+            $directory = $grav['flex']->getDirectory('pages');
+
+            if ($directory) {
+                return $directory->getIndex();
+            }
+        }
+
+        return $grav['pages']->all();
+    }
+
+    /**
+     * Every page an anonymous visitor can open, in route order. With a
+     * language code: only pages written in that language, so a page that
+     * Grav fills in from another language is not sent twice.
+     *
+     * @param string $code Language code, or '' for a single-language site.
+     *
+     * @return array
+     */
+    public static function publicPages($code = '')
+    {
+        $grav = Grav::instance();
+
+        if ($code !== '') {
+            self::useLanguage($code);
+        }
+
+        $default = (string) $grav['language']->getDefault();
+        $flex = $code !== '' && self::flexPages();
         $list = array();
 
-        foreach ($pages->all() as $page) {
-            if (!$page || !self::isPublic($page)) {
+        foreach (self::sourcePages($flex) as $page) {
+            if ($page && $flex) {
+                $page = self::flexTranslation($page, $code, $default);
+            }
+
+            if (!$page) {
+                continue;
+            }
+
+            if ($code !== '') {
+                // A file without a language code (default.md) belongs to the
+                // default language.
+                $own = (string) $page->language();
+
+                if (($own === '' ? $default : $own) !== $code) {
+                    continue;
+                }
+            }
+
+            if (!self::isPublic($page)) {
                 continue;
             }
 
