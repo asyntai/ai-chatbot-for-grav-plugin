@@ -22,6 +22,12 @@
     '.alert{border:1px solid var(--border);border-inline-start-width:3px;padding:10px 14px;margin:0 0 16px;font-size:14px}'
   ].join('');
 
+  function fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function (all, name) {
+      return values && values[name] != null ? values[name] : all;
+    });
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -33,7 +39,8 @@
       if (!this.shadowRoot) { this.attachShadow({ mode: 'open' }); }
       this._status = null;
       this._popup = null;
-      this._render('<div class="panel"><p>Loading...</p></div>');
+      this._t = {};
+      this._render('<div class="panel"><p>&hellip;</p></div>');
       this._load();
     }
 
@@ -56,7 +63,9 @@
       try { parsed = await resp.json(); } catch (e) { parsed = null; }
       if (!resp.ok) {
         var msg = parsed && (parsed.detail || parsed.message || parsed.title);
-        throw new Error(msg || ('Request failed (' + resp.status + ')'));
+        var err = new Error(msg || fill(this._t.REQUEST_FAILED || 'Request failed ({status})', { status: resp.status }));
+        err.status = resp.status;
+        throw err;
       }
       return parsed ? parsed.data : null;
     }
@@ -70,6 +79,7 @@
     async _load() {
       try {
         this._status = await this._api('GET', '/asyntai-ai-chatbot/status');
+        this._t = this._status.t || {};
         this._draw();
         if (this._status.sharing) { this._showSync(); }
       } catch (e) {
@@ -78,7 +88,9 @@
     }
 
     _render(inner) {
-      this.shadowRoot.innerHTML = '<style>' + CSS + '</style><div class="wrap"><div class="alert" id="alert" hidden></div>' + inner + '</div>';
+      var lang = (this._status && this._status.lang) || 'en';
+      var dir = (lang === 'ar' || lang === 'he') ? ' dir="rtl"' : '';
+      this.shadowRoot.innerHTML = '<style>' + CSS + '</style><div class="wrap" lang="' + esc(lang) + '"' + dir + '><div class="alert" id="alert" hidden></div>' + inner + '</div>';
     }
 
     _say(message, ok) {
@@ -91,13 +103,14 @@
 
     _draw() {
       var s = this._status || {};
+      var T = this._t;
       if (!s.connected) {
         this._render(
-          '<div class="panel"><h3>Connect your site to Asyntai</h3>' +
-          '<p>Create a free Asyntai account or sign in. The chatbot then appears on every page of this site.</p>' +
-          '<label class="check"><input type="checkbox" id="share" checked><span>Share my published pages with the chatbot, so its answers stay up to date.' +
-          '<span class="fine">Only published pages that any visitor can open. You can switch this off at any time.</span></span></label>' +
-          '<p><button type="button" class="btn" id="connect">Get started</button></p></div>'
+          '<div class="panel"><h3>' + esc(T.CONNECT_TITLE) + '</h3>' +
+          '<p>' + esc(T.CONNECT_TEXT) + '</p>' +
+          '<label class="check"><input type="checkbox" id="share" checked><span>' + esc(T.SHARE_LABEL) +
+          '<span class="fine">' + esc(T.SHARE_FINE) + '</span></span></label>' +
+          '<p><button type="button" class="btn" id="connect">' + esc(T.GET_STARTED) + '</button></p></div>'
         );
         var self = this;
         this.shadowRoot.getElementById('connect').addEventListener('click', function () {
@@ -107,13 +120,13 @@
       }
 
       this._render(
-        '<div class="panel"><p class="state"><span class="dot"></span>The chatbot is live on your site</p>' +
-        (s.account_email ? '<p>Connected as ' + esc(s.account_email) + '</p>' : '') +
-        '<label class="check"><input type="checkbox" id="toggle"' + (s.sharing ? ' checked' : '') + '><span>Share my published pages with the chatbot' +
-        '<span class="fine" id="sync">' + (s.sharing ? 'Checking what Asyntai has read...' : 'Switched off.') + '</span></span></label>' +
-        '<p class="links"><a href="https://asyntai.com/dashboard" target="_blank" rel="noopener">Open the Asyntai dashboard</a>' +
-        '<a href="https://asyntai.com/dashboard#setup" target="_blank" rel="noopener">Change how the AI answers</a>' +
-        '<a href="#" class="danger" id="disconnect">Disconnect</a></p></div>'
+        '<div class="panel"><p class="state"><span class="dot"></span>' + esc(T.LIVE) + '</p>' +
+        (s.account_email ? '<p>' + esc(fill(T.CONNECTED_AS, { email: s.account_email })) + '</p>' : '') +
+        '<label class="check"><input type="checkbox" id="toggle"' + (s.sharing ? ' checked' : '') + '><span>' + esc(T.SHARE_TOGGLE) +
+        '<span class="fine" id="sync">' + esc(s.sharing ? T.SYNC_CHECKING : T.SWITCHED_OFF) + '</span></span></label>' +
+        '<p class="links"><a href="https://asyntai.com/dashboard" target="_blank" rel="noopener">' + esc(T.OPEN_DASHBOARD) + '</a>' +
+        '<a href="https://asyntai.com/dashboard#setup" target="_blank" rel="noopener">' + esc(T.CHANGE_AI) + '</a>' +
+        '<a href="#" class="danger" id="disconnect">' + esc(T.DISCONNECT) + '</a></p></div>'
       );
       var me = this;
       this.shadowRoot.getElementById('toggle').addEventListener('change', function (e) { me._toggle(e.target); });
@@ -124,12 +137,12 @@
     // browser treats it as unrequested and blocks it.
     async _connect(share) {
       this._popup = window.open('about:blank', 'asyntai_connect', 'width=820,height=740,scrollbars=yes,resizable=yes');
-      if (!this._popup) { this._say('Your browser blocked the sign-in window. Please allow pop-ups for this site and try again.', false); return; }
-      this._say('Preparing the connection...', true);
+      if (!this._popup) { this._say(this._t.POPUP_BLOCKED, false); return; }
+      this._say(this._t.PREPARING, true);
       try {
         var data = await this._task('prepare', { share: !!share });
         this._popup.location = data.url;
-        this._say('Waiting for you to sign in to Asyntai in the new window...', true);
+        this._say(this._t.WAITING, true);
         this._poll(data.state, 0);
       } catch (e) {
         try { this._popup.close(); } catch (x) {}
@@ -139,19 +152,19 @@
 
     async _poll(state, attempt) {
       var me = this;
-      if (attempt > 300) { this._say('The sign-in took too long. Please press Get started again.', false); return; }
+      if (attempt > 300) { this._say(this._t.TOO_LONG, false); return; }
       try {
         var data = await this._task('poll', { state: state });
         if (data && data.ready) {
-          this._say('Connected. Saving...', true);
+          this._say(this._t.SAVING, true);
           await this._task('finish', {});
-          window.__GRAV_TOAST && window.__GRAV_TOAST.success('Asyntai connected');
+          window.__GRAV_TOAST && window.__GRAV_TOAST.success(this._t.TOAST_CONNECTED);
           this._load();
           return;
         }
         setTimeout(function () { me._poll(state, attempt + 1); }, 2000);
       } catch (e) {
-        if (/expired|Unknown handshake/i.test(e.message)) { this._say(e.message, false); return; }
+        if (e.status === 400 || e.status === 408) { this._say(e.message, false); return; }
         setTimeout(function () { me._poll(state, attempt + 1); }, 3000);
       }
     }
@@ -169,9 +182,9 @@
         var data = await this._task('share', { enabled: wanted });
         if (data && data.needs_connect) { box.checked = false; this._connect(true); return; }
         this._status.sharing = wanted;
-        this._say(wanted ? 'Page sharing is on.' : 'Page sharing is off. Asyntai removes the shared pages at its next read.', true);
+        this._say(wanted ? this._t.SHARING_ON : this._t.SHARING_OFF, true);
         var line = this.shadowRoot.getElementById('sync');
-        if (line) { line.textContent = wanted ? 'Asyntai reads your pages once a day.' : 'Switched off.'; }
+        if (line) { line.textContent = wanted ? this._t.READS_DAILY : this._t.SWITCHED_OFF; }
         if (wanted) { this._showSync(); }
       } catch (e) {
         box.checked = !wanted;
@@ -187,14 +200,14 @@
       try {
         var data = await this._task('sync', {});
         var s = data && data.sync;
-        if (!s) { line.textContent = 'Asyntai has not read your pages yet.'; return; }
+        if (!s) { line.textContent = this._t.NOT_READ_YET; return; }
         if (s.status === 'syncing') {
-          line.textContent = 'Asyntai is reading your pages now...';
+          line.textContent = this._t.READING_NOW;
           if (tries < 20) { setTimeout(function () { me._showSync(tries + 1); }, 5000); }
           return;
         }
-        if (s.status === 'failed') { line.textContent = 'The last read failed: ' + (s.error || 'unknown error'); return; }
-        line.textContent = 'Pages shared: ' + (s.count || 0) + ' items. Asyntai checks them again for changes.';
+        if (s.status === 'failed') { line.textContent = fill(this._t.READ_FAILED, { error: s.error || this._t.UNKNOWN_ERROR }); return; }
+        line.textContent = fill(this._t.PAGES_SHARED, { count: s.count || 0 });
       } catch (e) {
         line.textContent = '';
       }
@@ -203,9 +216,9 @@
     async _disconnect() {
       var ok = window.__GRAV_DIALOGS
         ? await window.__GRAV_DIALOGS.confirm({
-            title: 'Disconnect Asyntai?',
-            message: 'The chatbot disappears from your pages, and page sharing stops.',
-            confirmLabel: 'Disconnect',
+            title: this._t.DISCONNECT_TITLE,
+            message: this._t.DISCONNECT_MESSAGE,
+            confirmLabel: this._t.DISCONNECT,
             variant: 'destructive'
           })
         : false;

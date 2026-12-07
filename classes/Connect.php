@@ -107,7 +107,7 @@ class Connect
             ));
 
             if ($body === null) {
-                throw new \RuntimeException('Could not reach Asyntai. Check that this site can make outgoing HTTPS requests.', 502);
+                throw new \RuntimeException(Strings::get('UNREACHABLE'), 502);
             }
 
             State::set('pending_token', $token);
@@ -151,7 +151,7 @@ class Connect
         }
 
         if (time() - (int) State::get('state_at', '0') > self::STATE_TTL) {
-            throw new \RuntimeException('This connection attempt has expired. Please press Get started again.', 408);
+            throw new \RuntimeException(Strings::get('EXPIRED'), 408);
         }
 
         $body = State::httpGet(State::origin() . '/api/v1/wp-search/connect-status/?state=' . rawurlencode($state));

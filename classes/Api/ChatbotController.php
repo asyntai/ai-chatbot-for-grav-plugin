@@ -17,6 +17,7 @@ use Grav\Plugin\Api\Controllers\AbstractApiController;
 use Grav\Plugin\Api\Exceptions\ApiException;
 use Grav\Plugin\Api\Response\ApiResponse;
 use Grav\Plugin\AsyntaiAiChatbot\Connect;
+use Grav\Plugin\AsyntaiAiChatbot\Strings;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -32,8 +33,12 @@ class ChatbotController extends AbstractApiController
     public function status(ServerRequestInterface $request): ResponseInterface
     {
         $this->requirePermission($request, 'api.config.read');
+        $this->useAdminLanguage($request);
 
-        return ApiResponse::create(Connect::status());
+        return ApiResponse::create(array_merge(Connect::status(), array(
+            'lang' => Strings::language(),
+            't'    => Strings::texts(),
+        )));
     }
 
     /**
@@ -46,6 +51,7 @@ class ChatbotController extends AbstractApiController
     public function action(ServerRequestInterface $request): ResponseInterface
     {
         $this->requirePermission($request, 'api.config.write');
+        $this->useAdminLanguage($request);
 
         $body = $this->getRequestBody($request);
         $task = isset($body['task']) ? (string) $body['task'] : '';
@@ -61,5 +67,35 @@ class ChatbotController extends AbstractApiController
 
             throw new ApiException($code >= 400 && $code < 600 ? $code : 500, 'Asyntai', $e->getMessage());
         }
+    }
+
+    /**
+     * Use the language the administrator picked for Admin2.
+     *
+     * @param ServerRequestInterface $request Request.
+     *
+     * @return void
+     */
+    private function useAdminLanguage(ServerRequestInterface $request): void
+    {
+        $code = '';
+
+        try {
+            $user = $this->getUser($request);
+            $resolver = '\Grav\Plugin\Api\Services\PreferencesResolver';
+
+            if (class_exists($resolver)) {
+                $resolved = (new $resolver($this->grav, $this->config))->resolve($user, false);
+                $code = (string) ($resolved['effective']['adminLanguage'] ?? '');
+            }
+
+            if ($code === '') {
+                $code = (string) ($user->get('admin_next.preferences.adminLanguage') ?: $user->get('language'));
+            }
+        } catch (\Throwable $e) {
+            $code = '';
+        }
+
+        Strings::useLanguage($code);
     }
 }

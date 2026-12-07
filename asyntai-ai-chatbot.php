@@ -19,6 +19,7 @@ use Grav\Common\Utils;
 use Grav\Plugin\AsyntaiAiChatbot\Connect;
 use Grav\Plugin\AsyntaiAiChatbot\Feed;
 use Grav\Plugin\AsyntaiAiChatbot\State;
+use Grav\Plugin\AsyntaiAiChatbot\Strings;
 use RocketTheme\Toolbox\Event\Event;
 
 // Our own classes, from classes/. The API plugin caches its routes, so the
@@ -267,6 +268,7 @@ class AsyntaiAiChatbotPlugin extends Plugin
     private function handleAdminApi()
     {
         $user = $this->grav['user'];
+        Strings::useLanguage($user && !empty($user->language) ? (string) $user->language : '');
 
         if (!$user || !$user->authenticated || !$user->authorize('admin.login')) {
             throw new \RuntimeException('Forbidden', 403);
@@ -289,7 +291,7 @@ class AsyntaiAiChatbotPlugin extends Plugin
         $nonce = isset($payload['admin_nonce']) ? (string) $payload['admin_nonce'] : '';
 
         if ($nonce === '' || !Utils::verifyNonce($nonce, 'admin-form')) {
-            throw new \RuntimeException('Invalid security token. Please reload the page.', 403);
+            throw new \RuntimeException(Strings::get('BAD_TOKEN'), 403);
         }
 
         $task = isset($payload['task']) ? (string) $payload['task'] : '';
@@ -304,12 +306,17 @@ class AsyntaiAiChatbotPlugin extends Plugin
      */
     private function adminData()
     {
+        $user = $this->grav['user'];
+        Strings::useLanguage($user && !empty($user->language) ? (string) $user->language : '');
+
         $adminRoute = rtrim((string) $this->grav['uri']->rootUrl(false), '/')
             . rtrim((string) $this->config->get('plugins.admin.route', '/admin'), '/');
 
         return array_merge(Connect::status(), [
             'endpoint' => $adminRoute . '/asyntai/api',
             'nonce'    => Utils::getNonce('admin-form'),
+            'lang'     => Strings::language(),
+            't'        => Strings::texts(),
         ]);
     }
 

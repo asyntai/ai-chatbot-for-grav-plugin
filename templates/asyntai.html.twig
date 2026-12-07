@@ -1,6 +1,7 @@
 {% extends 'partials/base.html.twig' %}
 
 {% set a = asyntai_chatbot_admin() %}
+{% set t = a.t %}
 
 {% block titlebar %}
 <div class="button-bar">
@@ -18,42 +19,42 @@
 .asyntai-btn{display:inline-block;background:#111;color:#fff;border:1px solid #111;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.4;border-radius:0}
 .asyntai-btn:hover,.asyntai-btn:focus{background:#000;color:#fff;text-decoration:none}
 .asyntai-state{margin:0 0 6px;font-size:15px;font-weight:600;color:#111}
-.asyntai-dot{display:inline-block;width:8px;height:8px;margin-right:9px;vertical-align:middle;background:#1a7f37}
+.asyntai-dot{display:inline-block;width:8px;height:8px;margin-inline-end:9px;vertical-align:middle;background:#1a7f37}
 .asyntai-check{display:flex;gap:10px;align-items:flex-start;margin:14px 0;color:#111;font-size:14px;cursor:pointer}
 .asyntai-check input{margin-top:3px}
 .asyntai-fine{color:#757575;font-size:12px}
 .asyntai-links{margin:10px 0 0;display:flex;gap:20px;flex-wrap:wrap}
 .asyntai-links a{color:#555}.asyntai-danger{color:#b32d2e !important}
-.asyntai-alert{border:1px solid #e0e0e0;border-left-width:3px;padding:10px 14px;margin:0 0 16px;background:#fff;color:#111}
+.asyntai-alert{border:1px solid #e0e0e0;border-inline-start-width:3px;padding:10px 14px;margin:0 0 16px;background:#fff;color:#111}
 </style>
 
-<div class="asyntai-wrap">
+<div class="asyntai-wrap" lang="{{ a.lang }}"{% if a.lang in ['ar', 'he'] %} dir="rtl"{% endif %}>
   <div id="asyntai-alert" class="asyntai-alert" style="display:none;"></div>
 
   {% if not a.connected %}
     <div class="asyntai-panel">
-      <h3>Connect your site to Asyntai</h3>
-      <p>Create a free Asyntai account or sign in. The chatbot then appears on every page of this site.</p>
+      <h3>{{ t.CONNECT_TITLE }}</h3>
+      <p>{{ t.CONNECT_TEXT }}</p>
       <label class="asyntai-check">
         <input type="checkbox" id="asyntai-share" checked>
-        <span>Share my published pages with the chatbot, so its answers stay up to date.<br>
-        <span class="asyntai-fine">Only published pages that any visitor can open. You can switch this off at any time.</span></span>
+        <span>{{ t.SHARE_LABEL }}<br>
+        <span class="asyntai-fine">{{ t.SHARE_FINE }}</span></span>
       </label>
-      <p><button type="button" id="asyntai-connect" class="asyntai-btn">Get started</button></p>
+      <p><button type="button" id="asyntai-connect" class="asyntai-btn">{{ t.GET_STARTED }}</button></p>
     </div>
   {% else %}
     <div class="asyntai-panel">
-      <p class="asyntai-state"><span class="asyntai-dot"></span>The chatbot is live on your site</p>
-      {% if a.account_email %}<p>Connected as {{ a.account_email }}</p>{% endif %}
+      <p class="asyntai-state"><span class="asyntai-dot"></span>{{ t.LIVE }}</p>
+      {% if a.account_email %}<p>{{ t.CONNECTED_AS|replace({'{email}': a.account_email}) }}</p>{% endif %}
       <label class="asyntai-check">
         <input type="checkbox" id="asyntai-share-toggle" {{ a.sharing ? 'checked' : '' }}>
-        <span>Share my published pages with the chatbot<br>
-        <span class="asyntai-fine" id="asyntai-sync">{{ a.sharing ? 'Checking what Asyntai has read...' : 'Switched off.' }}</span></span>
+        <span>{{ t.SHARE_TOGGLE }}<br>
+        <span class="asyntai-fine" id="asyntai-sync">{{ a.sharing ? t.SYNC_CHECKING : t.SWITCHED_OFF }}</span></span>
       </label>
       <p class="asyntai-links">
-        <a href="https://asyntai.com/dashboard" target="_blank" rel="noopener">Open the Asyntai dashboard</a>
-        <a href="https://asyntai.com/dashboard#setup" target="_blank" rel="noopener">Change how the AI answers</a>
-        <a href="#" id="asyntai-disconnect" class="asyntai-danger">Disconnect</a>
+        <a href="https://asyntai.com/dashboard" target="_blank" rel="noopener">{{ t.OPEN_DASHBOARD }}</a>
+        <a href="https://asyntai.com/dashboard#setup" target="_blank" rel="noopener">{{ t.CHANGE_AI }}</a>
+        <a href="#" id="asyntai-disconnect" class="asyntai-danger">{{ t.DISCONNECT }}</a>
       </p>
     </div>
   {% endif %}
@@ -67,13 +68,20 @@
     sharing: {{ a.sharing ? 'true' : 'false' }},
     hasToken: {{ a.has_token ? 'true' : 'false' }}
   };
+  var T = {{ t|json_encode|raw }};
   var popup = null;
+
+  function fill(text, values) {
+    return String(text).replace(/\{(\w+)\}/g, function (all, name) {
+      return values && values[name] != null ? values[name] : all;
+    });
+  }
 
   function say(message, ok) {
     var box = document.getElementById('asyntai-alert');
     if (!box) { return; }
     box.style.display = 'block';
-    box.style.borderLeftColor = ok ? '#1a7f37' : '#b32d2e';
+    box.style.borderInlineStartColor = ok ? '#1a7f37' : '#b32d2e';
     box.textContent = message;
   }
 
@@ -92,12 +100,12 @@
       return response.text().then(function (raw) {
         var parsed;
         try { parsed = JSON.parse(raw); } catch (e) {
-          var lost = new Error('Your Grav session has ended. Please reload the page and sign in again.');
+          var lost = new Error(T.SESSION_ENDED);
           lost.signedOut = true;
           throw lost;
         }
         if (!parsed || parsed.success !== true) {
-          throw new Error((parsed && parsed.message) || 'Something went wrong. Please try again.');
+          throw new Error((parsed && parsed.message) || T.GENERIC_ERROR);
         }
         return parsed.data || {};
       });
@@ -108,12 +116,12 @@
   // browser treats it as unrequested and blocks it.
   function connect(forceShare) {
     popup = window.open('about:blank', 'asyntai_connect', 'width=820,height=740,scrollbars=yes,resizable=yes');
-    if (!popup) { say('Your browser blocked the sign-in window. Please allow pop-ups for this site and try again.', false); return; }
-    say('Preparing the connection...', true);
+    if (!popup) { say(T.POPUP_BLOCKED, false); return; }
+    say(T.PREPARING, true);
     var share = document.getElementById('asyntai-share');
     call('prepare', { share: forceShare || (share ? share.checked : false) }).then(function (data) {
       popup.location = data.url;
-      say('Waiting for you to sign in to Asyntai in the new window...', true);
+      say(T.WAITING, true);
       poll(data.state, 0);
     }).catch(function (error) {
       if (popup) { try { popup.close(); } catch (e) {} }
@@ -122,10 +130,10 @@
   }
 
   function poll(state, attempt) {
-    if (attempt > 300) { say('The sign-in took too long. Please press Get started again.', false); return; }
+    if (attempt > 300) { say(T.TOO_LONG, false); return; }
     call('poll', { state: state }).then(function (data) {
       if (data && data.ready) {
-        say('Connected. Saving...', true);
+        say(T.SAVING, true);
         return call('finish', {}).then(function () { window.location.reload(); });
       }
       setTimeout(function () { poll(state, attempt + 1); }, 2000);
@@ -145,14 +153,14 @@
     if (!line || !cfg.sharing) { return; }
     call('sync', {}).then(function (data) {
       var s = data && data.sync;
-      if (!s) { line.textContent = 'Asyntai has not read your pages yet.'; return; }
+      if (!s) { line.textContent = T.NOT_READ_YET; return; }
       if (s.status === 'syncing') {
-        line.textContent = 'Asyntai is reading your pages now...';
+        line.textContent = T.READING_NOW;
         if (tries < 20) { setTimeout(function () { showSync(tries + 1); }, 5000); }
         return;
       }
-      if (s.status === 'failed') { line.textContent = 'The last read failed: ' + (s.error || 'unknown error'); return; }
-      line.textContent = 'Pages shared: ' + (s.count || 0) + ' items. Asyntai checks them again for changes.';
+      if (s.status === 'failed') { line.textContent = fill(T.READ_FAILED, { error: s.error || T.UNKNOWN_ERROR }); return; }
+      line.textContent = fill(T.PAGES_SHARED, { count: s.count || 0 });
     }).catch(function () { line.textContent = ''; });
   }
 
@@ -164,7 +172,7 @@
       connect(false);
     } else if (target.id === 'asyntai-disconnect') {
       event.preventDefault();
-      if (!window.confirm('Disconnect this site from Asyntai? The chatbot disappears from your pages.')) { return; }
+      if (!window.confirm(T.DISCONNECT_TITLE + ' ' + T.DISCONNECT_MESSAGE)) { return; }
       call('disconnect', {}).then(function () { window.location.reload(); })
         .catch(function (error) { say(error.message, false); });
     }
@@ -184,13 +192,13 @@
     call('share', { enabled: wanted }).then(function (data) {
       if (data && data.needs_connect) {
         target.checked = false;
-        say('To share your pages, please sign in to Asyntai once more.', false);
+        say(T.SIGN_IN_AGAIN, false);
         return;
       }
       cfg.sharing = wanted;
-      say(wanted ? 'Page sharing is on.' : 'Page sharing is off. Asyntai removes the shared pages at its next read.', true);
+      say(wanted ? T.SHARING_ON : T.SHARING_OFF, true);
       var line = document.getElementById('asyntai-sync');
-      if (line) { line.textContent = wanted ? 'Asyntai reads your pages once a day.' : 'Switched off.'; }
+      if (line) { line.textContent = wanted ? T.READS_DAILY : T.SWITCHED_OFF; }
       showSync();
     }).catch(function (error) {
       target.checked = !wanted;

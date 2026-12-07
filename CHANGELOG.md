@@ -1,3 +1,9 @@
+# v1.3.0
+## 12/07/2026
+
+1. [](#new)
+    * The settings page is now available in 36 languages and follows each administrator's language
+
 # v1.2.0
 ## 11/30/2026
 

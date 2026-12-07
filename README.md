@@ -27,6 +27,8 @@ This plugin embeds the Asyntai chatbot on your Grav site and provides a simple a
 
 •	**Works in all languages**: Automatically detects and answers in the visitor’s language.
 
+•	**Settings page in 36 languages**: The settings page follows each administrator's own language, in both the classic admin and the Grav 2 admin.
+
 •	**Fast responses (1–3s)**: Keeps customers from bouncing.
 
 
